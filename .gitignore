@@ -1,0 +1,13 @@
+# Never commit keys, footage or outputs
+secrets/
+Input/
+Work/
+Output/
+*.mp4
+*.mov
+*.wav
+*.mp3
+*.jpg
+*.png
+config/brief.json
+node_modules/

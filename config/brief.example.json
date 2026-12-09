@@ -1,0 +1,39 @@
+{
+  "brand": "Example Co., a home fitness brand (fictional example brief)",
+  "brand_voice": "energetic, motivational, confident and expert",
+  "brand_message": "short daily routines that keep you strong and mobile at any age",
+  "presenter": "Alex Example, coach",
+  "product": "the Example resistance kit",
+  "hero_product": "the Example Bar",
+  "product_parts": [
+    "Example Bar: a firm bar used for pressing exercises",
+    "resistance loops that attach to the bar",
+    "a QR booklet with short video lessons"
+  ],
+  "title_line_1": "Alex Example",
+  "title_line_2": "Mobility Coach",
+  "output_file": "final.mp4",
+  "min_seconds": 30,
+  "max_seconds": 120,
+  "speed": 1.1,
+  "title_position": "start",
+  "structure": [
+    "hook: the strongest opening that introduces the main product and says why it is beneficial (may use more than one line)",
+    "benefit_1: one specific use, position or feature of the product and its benefit",
+    "benefit_2: a different use, position or feature and its benefit",
+    "cta: the presenter's invitation to get the product and click the link below"
+  ],
+  "hints": [],
+  "requirements": [
+    "Sections exactly in the order given in structure.",
+    "Hook covers the main product and why it is beneficial. CTA invites viewers to get the product and click the link below.",
+    "Finished video is min_seconds to max_seconds long AFTER the speed-up. Aim for 40 to 60 seconds so that trimming pauses never pushes it under the minimum.",
+    "Vertical 9:16.",
+    "Title card (title_line_1 / title_line_2) is shown in the first seconds of the finished video.",
+    "Edge junk (curled mat edges, clutter, gear at the frame edge) is cropped out.",
+    "Clean audio, colour correction and light smoothing are applied at render.",
+    "Pace matches speed, with pauses removed.",
+    "Only original footage from this shoot; no stock footage.",
+    "Version 1: no captions, no music, no text hook."
+  ]
+}

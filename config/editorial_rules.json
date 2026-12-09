@@ -1,0 +1,58 @@
+{
+  "version": 7,
+  "hard": {
+    "min_broll_seconds": 3.0,
+    "max_broll_seconds": 5.0,
+    "max_shot_seconds": 6.0,
+    "min_clip_seconds": 1.2,
+    "min_face_piece_seconds": 1.5,
+    "look_away_cover_min_seconds": 1.5,
+    "max_same_angle_cuts": 0,
+    "max_same_action_cuts": 0,
+    "max_uses_per_look": 2,
+    "max_uses_product_look": 3,
+    "min_product_shots": 3,
+    "product_share": 0.4,
+    "max_hook_seconds": 10,
+    "presenter_head_and_shoulders": true,
+    "cta_face_shot_never_split": true,
+    "own_picture_first": true,
+    "severity": {
+      "visible_defect": 3,
+      "repeated_look": 2,
+      "blurred_background": 1.5,
+      "static_picture": 1
+    },
+    "split_only_if_zoom_differs_by": 0.35,
+    "ignore_glances_under_seconds": 0.3,
+    "pause_max_seconds": 0.35,
+    "pause_keep_seconds": 0.12,
+    "filler_words": ["um", "uh", "uhm", "er", "erm", "ah", "hmm", "mm"],
+    "title": {
+      "duration_seconds": 4,
+      "avoid_subject": true,
+      "zones_in_order": ["lower_third", "upper_third"],
+      "fallback": "lower_third",
+      "fallback_darker_box": true
+    }
+  },
+  "soft": [
+    "Hook lands in the first 3 seconds and stays short. No slow intro.",
+    "One idea per section. Off-script lines are excluded.",
+    "Audio decides the take: complete sentence, no stumbles, clear, good energy. Never stitch half-sentences from different takes.",
+    "B-roll matches the words being said. The footage recorded with that line is the first choice.",
+    "Visual variety: use the full range of camera looks the footage offers (the product, its parts, models, accessories, different exercises). Two shots in a row never share a camera look, action or subject.",
+    "Each benefit section has its own visuals; the two benefits must not look the same.",
+    "The video is about the product: about 40% of the B-roll shows the product in use, including in the hook; the rest matches the words.",
+    "A talking face is only ever shown with its own words.",
+    "The call to action is one uninterrupted shot of the presenter and ends the video.",
+    "Presenter on camera talking means looking at the lens. Every look-away is covered by B-roll, except in the call to action, where a clean take is used instead.",
+    "Aim for about half the video on the presenter's face when the footage allows.",
+    "The subject (body part, product, movement) stays fully in frame for the whole shot, including while it moves. Never cut limbs.",
+    "Never use a B-roll moment where hands enter, a prop is moved or bumped, or the subject leaves the frame (hands holding the subject are fine).",
+    "No curled mat edges, clutter, crew or gear in frame.",
+    "Prefer moving, active pictures over static ones.",
+    "Picture changes every 2 to 5 seconds; face shots may run longer.",
+    "Never change the meaning of a claim. Medical, dosage, numeric, patent and study claims are flagged for human review."
+  ]
+}

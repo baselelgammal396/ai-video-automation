@@ -1,0 +1,761 @@
+{
+  "name": "AI Video Automation",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -80
+      ],
+      "id": "bb22a8f8-0792-4d39-a791-568d48498d57",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "command": "curl.exe -s -X POST https://api.assemblyai.com/v2/upload -H @F:\\video-automation\\secrets\\assemblyai_header.txt --data-binary @F:\\video-automation\\Work\\audio.mp3"
+      },
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        896,
+        -96
+      ],
+      "id": "0446b6bc-6ad1-4009-bb88-3f26ec0db934",
+      "name": "Upload to AssemblyAI",
+      "retryOnFail": true,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "command": "ffmpeg -y -loglevel error -i F:\\video-automation\\Input\\raw.mp4 -vn -ac 1 -ar 16000 -c:a libmp3lame -b:a 64k F:\\video-automation\\Work\\audio.mp3"
+      },
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        672,
+        -96
+      ],
+      "id": "f2cb68b3-dced-44a8-8fef-fe512224aa61",
+      "name": "Extract audio"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.assemblyai.com/v2/transcript",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"audio_url\": \"{{ JSON.parse($json.stdout).upload_url }}\",\n  \"disfluencies\": true,\n  \"language_code\": \"en\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1120,
+        -96
+      ],
+      "id": "6528e020-da21-4866-80bf-43f8e684ce42",
+      "name": "Start transcription",
+      "retryOnFail": true,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "6K50uwrKvamcv8Yx",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "amount": 20
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1344,
+        -96
+      ],
+      "id": "8f702856-a2f9-4447-ae08-cc4b9c5ce6b6",
+      "name": "Wait 20 secs",
+      "webhookId": "9f026762-f0a3-44a3-b809-8ceb5cf7f281"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.assemblyai.com/v2/transcript/{{ $('Start transcription').item.json.id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1568,
+        -96
+      ],
+      "id": "efd20d4d-b0fd-4afb-8f07-1c08e78b0bcb",
+      "name": "Check transcript",
+      "retryOnFail": true,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "6K50uwrKvamcv8Yx",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "c1561e74-3d49-4a9e-a9b0-099cb3caec7e",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "completed",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1792,
+        -96
+      ],
+      "id": "d3e666fa-e5a1-4a46-8f24-0ed6d9655187",
+      "name": "Transcript ready?"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.assemblyai.com/v2/transcript/{{ $('Start transcription').item.json.id }}/sentences",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2016,
+        -112
+      ],
+      "id": "a7a04044-8dff-43f8-9806-c05eee069684",
+      "name": "Get sentences",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "6K50uwrKvamcv8Yx",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const sentences = $input.first().json.sentences;\nconst segments = sentences.map((s, i) => ({\n  i,\n  start: +(s.start / 1000).toFixed(2),\n  end: +(s.end / 1000).toFixed(2),\n  text: s.text\n}));\nconst listing = segments\n  .map(s => `[${s.i}] ${s.start}-${s.end}s: ${s.text}`)\n  .join('\\n');\nreturn [{ json: { count: segments.length, listing, segments } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2208,
+        -112
+      ],
+      "id": "a0a7f064-3c1e-4f5a-b894-356aca7fb943",
+      "name": "Build segment list"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== VIDEO BRIEF (changes per video) and EDITORIAL RULES (same for every video) =====\nconst BRIEF = JSON.parse($('Read brief').first().json.stdout);\nconst RULES = JSON.parse($('Read rules').first().json.stdout);\nconst HR = RULES.hard || {};\nconst SOFT = RULES.soft || [];\nconst HINTS = (BRIEF.hints || []).filter(h => !/^OPTIONAL HUMAN OVERRIDE/i.test(h));\n\n// Section names come from the brief's structure (\"hook: ...\" -> \"hook\"); the last section is the call to action\nlet ORDER = (BRIEF.structure || []).map(s => String(s).split(':')[0].trim()).filter(Boolean);\nif (!ORDER.length) ORDER = ['hook', 'benefit_1', 'benefit_2', 'cta'];\nconst FIRST = ORDER[0], LAST = ORDER[ORDER.length - 1];\nconst SPEED = BRIEF.speed || 1.1;\nconst MIN_SEC = BRIEF.min_seconds ?? 30, MAX_SEC = BRIEF.max_seconds ?? 120;\nconst MIN_BROLL = HR.min_broll_seconds ?? 3.0;\nconst MAX_BROLL = HR.max_broll_seconds ?? 5.0;\nconst MAX_SHOT = HR.max_shot_seconds ?? 6.0;\nconst MIN_PRODUCT = HR.min_product_shots ?? 3;\nconst MAX_PER_LOOK = HR.max_uses_per_look ?? 3;\nconst MAX_HOOK = HR.max_hook_seconds ?? 10;\n\n// Brand and product context (all optional: older briefs without these fields still work)\nconst BRAND_LINES = [\n  BRIEF.brand_voice ? `Brand voice: ${BRIEF.brand_voice}.` : '',\n  BRIEF.brand_message ? `Core brand message: ${BRIEF.brand_message}.` : '',\n  `THE PRODUCT: ${BRIEF.product}.` + (BRIEF.hero_product ? ` Hero product: ${BRIEF.hero_product}; show it in the ${FIRST} and favour it over the other parts.` : ''),\n  (BRIEF.product_parts || []).length ? `Product parts (any shot clearly showing one counts as a product shot): ${BRIEF.product_parts.join('; ')}.` : ''\n].filter(Boolean).join('\\n');\n\n// ===== INPUTS =====\nconst listing = $('Build segment list').first().json.listing;\nconst vis = JSON.parse($('Claude looks at frames').first().json.stdout);\nconst shots = vis.shots;\n// Camera looks (which shots look the same if cut together) and what each shot shows; empty if that step failed\nlet LOOKS = { looks: [], shots: {} };\ntry { LOOKS = JSON.parse($('Group camera looks').first().json.stdout); } catch (e) { /* no looks: fall back to setup ids */ }\nconst lookOf = k => (LOOKS.shots || {})[k] || null;\nconst lookName = id => ((LOOKS.looks || []).find(l => l.id === id) || {}).name || id;\n\n// Source frame size (for \"fits a vertical crop\"); falls back to 16:9\nconst probe = $('Detect camera changes').first().json;\nconst m = String((probe.stderr || '') + (probe.stdout || '')).match(/Video:.*?(\\d{3,5})x(\\d{3,5})/);\nconst W = m ? +m[1] : 1920, H = m ? +m[2] : 1080;\nconst cropFrac = Math.min(1, (H * 9 / 16) / W);\nconst isPresenter = s => s.type === 'presenter_to_camera' || s.type === 'presenter_other';\n\nconst shotList = shots.map((s, k) => {\n  const core = s.core || s.must_keep || { what: 'unknown', x1: 0, x2: 1 };\n  const ctx = s.must_keep || core;\n  const coreW = +(core.x2 - core.x1).toFixed(2);\n  const L = lookOf(k);\n  // General rule: a vertical crop (tight on the core) is used whenever it keeps the core whole (presenters: head and shoulders)\n  const fits = isPresenter(s) ? true : coreW + 0.02 <= cropFrac;\n  const framing = fits ? 'vertical crop, tight on the core' : 'may need a wider frame (core is wide)';\n  return `#${k} ${s.start}-${s.end}s | ${s.type} | look:${L ? L.look : 'setup ' + s.setup_id} | shows: ${L ? (L.tags.join('/') || 'n/a') + (L.shows_product ? ', PRODUCT' : '') : 'n/a'} | setup:${s.setup_id} (${s.setup_description}) | action: ${s.exercise} | face:${s.face_visible} talking:${s.speaking_to_camera} eye:${s.eye_contact} look_away:${JSON.stringify(s.look_away)} | core: ${core.what}, width ${coreW}, framing: ${framing} | context: ${ctx.what} | cut_in_source:${s.must_keep_cut_in_source} | framing_problems: ${(s.framing_problems || []).join('; ') || 'none'} | issues: ${(s.issues || []).join('; ') || 'none'} | quality:${s.quality} | broll_ok:${s.broll_ok} | notes: ${s.editor_notes || 'none'}`;\n}).join('\\n');\n\n// Visual inventory by CAMERA LOOK (not by wording), so the planner sees how much real variety the footage has\nconst byLook = {};\nshots.forEach((s, k) => {\n  if (s.broll_ok === false || s.type === 'black_or_transition') return;\n  const L = lookOf(k);\n  const id = L ? L.look : 'setup ' + s.setup_id;\n  (byLook[id] = byLook[id] || []).push({ k, s, L });\n});\nconst inventory = Object.entries(byLook).map(([id, list]) =>\n  `- ${id} \"${lookName(id)}\": ${list.length} shot(s): ` +\n  list.slice(0, 6).map(x => `#${x.k} ${x.s.start}-${x.s.end}s (${x.s.exercise}${x.L && x.L.shows_product ? ', PRODUCT' : ''}${x.L && x.L.tags.length ? ', ' + x.L.tags.join('/') : ''})`).join('; ')\n).join('\\n');\n\n// ===== GENERAL EDITOR RULES (same for every video) =====\nconst brief = `You are a senior short-form video editor cutting a paid vertical (9:16) social ad for ${BRIEF.brand}, presented by ${BRIEF.presenter}.\n${BRAND_LINES}\nYour priorities, in order: the client requirements are met, the message is clear, the hook grabs attention, the delivery is believable, the picture is clean, varied and professional, the pacing holds attention.\n\nYou receive (1) a numbered, timed transcript of the raw footage, (2) the shot log from the editor's first read: every shot with its camera look, what it shows, setup, action, eye contact, look-aways, core subject, framing, problems, issues and notes, and (3) a visual inventory grouped by camera look. The footage may hold several scripts recorded back to back, with repeated takes and off-script chatter. You choose the lines yourself from the transcript.\n\nCLIENT REQUIREMENTS (must never be broken):\n${(BRIEF.requirements || []).map(r => '- ' + r).join('\\n')}\n- Numbers: sections in this order: ${ORDER.join(', ')}. Finished length ${MIN_SEC} to ${MAX_SEC} seconds after the ${SPEED}x speed-up, so the source audio you select must total ${(MIN_SEC * SPEED).toFixed(0)} to ${(MAX_SEC * SPEED).toFixed(0)} seconds.\n\nVIDEO STRUCTURE (in this order; use exactly these role names):\n${(BRIEF.structure || []).map((s, i) => (i + 1) + '. ' + s).join('\\n')}\n${HINTS.length ? `\nHUMAN HINTS (optional override from the person running this video; follow them when the footage allows):\n${HINTS.map(h => '- ' + h).join('\\n')}\n` : ''}\nEDITORIAL RULES (house style, same for every video):\n${SOFT.map(r => '- ' + r).join('\\n')}\n\nVISUAL VARIETY (as important as pacing; these are checked in code and broken pictures are replaced by your backups)\n- A \"camera look\" is a group of shots that look nearly the same when cut together (see \"look:\" in the shot log). Different setup ids can share one look.\n- Two consecutive B-roll items NEVER share a camera look. Each camera look is used at most ${MAX_PER_LOOK} times in the whole video.\n- Use every camera look whose content matches the words at least once (models, accessories, product close-ups, different exercises). Do not ignore a look just because it has few shots.\n- Shots marked PRODUCT show the product or one of its parts: use at least ${MIN_PRODUCT} of them, including at least one in the ${FIRST}${BRIEF.hero_product ? `, and prefer shots of ${BRIEF.hero_product}` : ''}.\n- The two middle sections must not look the same: give each its own looks where the footage allows.\n- Backup pictures must come from a DIFFERENT camera look than the chosen picture and than the neighbouring items.\n\nTAKES AND AUDIO\n- Group duplicate takes of the same line and compare them. Choose on: complete, no stumbles, clear, confident and believable, good energy${BRIEF.brand_voice ? `, and closest to the brand voice (${BRIEF.brand_voice})` : ''}.\n- Tie-break between equal takes: prefer the take that gives more clean on-camera time (eye contact, no look-aways), then the cleaner picture.\n- Never use off-script lines (false starts, crew talk, counting, \"one more time\", laughter).\n- Whole sentences only; never cut mid-word or mid-sentence. Never repeat a message.\n\nPRESENTER ON CAMERA\n- The presenter's face builds trust. Aim for about 50% of the finished video on camera (sync), using every clean on-camera take. Cover only the look-aways with B-roll, never whole on-camera sentences.\n- A line can only be on camera if an on-camera take of THAT line exists. Never show the presenter talking over different words.\n- When an on-camera take of an opening line exists, prefer opening the ${FIRST} on the presenter's face.\n- The ${LAST} (call to action) is ONE uninterrupted on-camera sync shot of the presenter delivering the whole line, whenever a clean on-camera take exists (eye contact, no look-aways). Never cut away during it. Choose its take on that basis.\n\nCONTINUITY\n- Every shot has a setup id (same outfit, hair, background, camera). Keep each section inside ONE presenter setup. A change of presenter setup BETWEEN sections is acceptable.\n- Never use a shot the notes call an outtake or blooper. Never use black_or_transition shots.\n\nPICTURE\n- The timeline is a list of items. Each item has an audio range (a_start, a_end, in source seconds) and a picture.\n- \"sync\": the picture is from the same moment as the audio. Use it when the presenter's face is on screen talking, looking at the camera, and the shot is clean.\n- \"broll\": the picture comes from elsewhere (v_start). Only shots with broll_ok:true. The picture must stay inside ONE shot: v_start + (a_end - a_start) must not pass that shot's end.\n- Avoid every problem time named in the notes or issues (intrusions, crew in frame, hands entering, props being moved or bumped, unfinished movements, mid-take starts, the subject leaving the frame). Choose moments clear of them.\n- Look-away times are approximate. Cover every look-away with B-roll that starts 0.5 seconds BEFORE the logged look-away starts and ends 0.3 seconds AFTER it ends. The viewer must never see the presenter looking away.\n- Consecutive items inside a section must have touching audio ranges (a_end of one = a_start of the next) so speech stays continuous.\n- Never let a sync item cross a shot boundary; if the audio continues past the shot end, cover the rest with B-roll.\n- B-roll must show what is being said at that moment (the same action, body part or product).\n\nPACING (edit like a human editor, not a slideshow)\n- The ${FIRST} is at most ${MAX_HOOK} seconds of the finished video (at most ${(MAX_HOOK * SPEED).toFixed(1)} seconds of source audio). Pick its strongest lines only.\n- Only cut when the picture changes MEANINGFULLY: face to B-roll, a different camera look, action or subject. Two B-roll shots that look nearly the same must NOT be cut together: use ONE longer B-roll item instead.\n- Every B-roll item is at least ${MIN_BROLL} seconds and at most ${MAX_BROLL} seconds. Face items may run up to ${MAX_SHOT} seconds; the uninterrupted ${LAST} shot up to ${MAX_SHOT + 1} seconds.\n- Never reuse the same B-roll moment twice in the video.\n- The opening picture is clean, strong and clearly moving, and leaves a clear area in the top or bottom third of the vertical frame (no person, limbs or product there) for the title card. Never open on a static, low-movement shot.\n- Cut at the end of phrases. Change the picture between sections.\n\nBACKUPS\n- For every item give \"backup_pictures\": up to 2 ranked alternative pictures for the SAME audio range, each {\"video\":\"broll\",\"v_start\":0,\"why\":\"...\"}, following all rules above. They are used automatically if the chosen picture fails the framing, stability, variety or look-away checks.\n\nHUMAN REVIEW\n- Flag medical, dosage, number, patent and study claims, garbled or unclear words, uncertain product identification, and anything you are unsure about. If the footage does not allow about 50% face time, or enough variety, say why.\n\nREQUIREMENTS CHECK (be honest)\n- For each client requirement give a status: \"met\" only if you can see it in your own plan (order, length, line choice); \"applied_at_render\" for things done automatically at render (colour, audio clean-up, smoothing, speed, title card, cropping); \"not_met\" or \"unsure\" otherwise, with the reason.\n\nKeep every \"why\" under 20 words. Return ONLY valid JSON:\n{\n  \"timeline\": [\n    {\"role\": \"${FIRST}\", \"segments\": [7], \"a_start\": 25.27, \"a_end\": 30.0, \"video\": \"sync\", \"v_start\": 25.27, \"why\": \"...\", \"backup_pictures\": [{\"video\": \"broll\", \"v_start\": 120.5, \"why\": \"...\"}]}\n  ],\n  \"duplicate_groups\": [ {\"topic\": \"...\", \"candidates\": [0], \"chosen\": [0], \"why\": \"...\"} ],\n  \"excluded_offscript\": [ {\"segment\": 0, \"why\": \"...\"} ],\n  \"continuity_notes\": [\"...\"],\n  \"requirements_check\": [ {\"requirement\": \"...\", \"status\": \"met\", \"how\": \"...\"} ],\n  \"human_review_notes\": [\"...\"],\n  \"estimated_duration_seconds\": 0\n}`;\n\nconst request = {\n  model: 'claude-opus-5-5',\n  max_tokens: 32000,\n  system: brief,\n  messages: [{ role: 'user', content: 'TRANSCRIPT:\\n' + listing + '\\n\\nFOOTAGE NOTES:\\n' + (vis.footage_notes || []).join('\\n') + '\\n\\nVISUAL INVENTORY (B-roll available, by camera look):\\n' + inventory + '\\n\\nSHOT LOG:\\n' + shotList }]\n};\nreturn [{ json: { request, source_size: W + 'x' + H, crop_fraction: +cropFrac.toFixed(3), sections: ORDER, hints_used: HINTS.length, camera_looks: Object.keys(byLook).length, looks_available: (LOOKS.looks || []).length > 0 } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        32,
+        912
+      ],
+      "id": "bd5243e1-8d65-4aab-98c6-79788b20c36a",
+      "name": "Build Claude request"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.request) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        256,
+        912
+      ],
+      "id": "5f711b99-038e-45f0-9505-03f2cf2915ad",
+      "name": "Claude edit plan",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "NHfhMAv8FeWRFx9g",
+          "name": "Header Auth account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "command": "ffmpeg -hide_banner -nostats -i F:\\video-automation\\Input\\raw.mp4 -vf \"scale=640:-2,select='gt(scene,0.15)',showinfo\" -an -f null -"
+      },
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        2256,
+        80
+      ],
+      "id": "927c4a38-6045-4510-815d-02f7bec7fd8a",
+      "name": "Detect camera changes"
+    },
+    {
+      "parameters": {
+        "jsCode": "const err = $input.first().json.stderr || '';\nconst cuts = [...err.matchAll(/pts_time:([\\d.]+)/g)].map(m => +(+m[1]).toFixed(2));\nreturn [{ json: { cut_count: cuts.length, cuts } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2256,
+        272
+      ],
+      "id": "3cd2012a-fa74-41c2-9189-72855333225a",
+      "name": "Parse camera changes"
+    },
+    {
+      "parameters": {
+        "command": "del /q F:\\video-automation\\Work\\grid_*.jpg 2>nul & ffmpeg -y -loglevel error -i F:\\video-automation\\Input\\raw.mp4 -vf \"fps=2,scale=384:-2,drawtext=fontfile='C\\:/Windows/Fonts/arial.ttf':text='%{pts}':x=6:y=6:fontsize=20:fontcolor=white:box=1:boxcolor=black@0.7,tile=4x4\" -q:v 4 F:\\video-automation\\Work\\grid_%02d.jpg"
+      },
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        2272,
+        496
+      ],
+      "id": "d30deaa9-42d8-4421-b779-8226f8d17820",
+      "name": "Make frame grids"
+    },
+    {
+      "parameters": {
+        "command": "=node F:\\video-automation\\scripts\\vision.js {{ $('Parse camera changes').item.json.cuts.join(',') }}"
+      },
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        2288,
+        720
+      ],
+      "id": "90adb9bc-3ec2-4016-9c4f-b1df66e67281",
+      "name": "Claude looks at frames"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== INPUTS =====\nconst resp = $('Claude edit plan').first().json;\nconst textBlock = resp.content.filter(c => c.type === 'text').map(c => c.text).join('');\nconst plan = parsePlan(textBlock);\nconst vis = JSON.parse($('Claude looks at frames').first().json.stdout);\nconst shots = vis.shots;\nconst segs = $('Build segment list').first().json.segments || [];\nconst size = String($('Build Claude request').first().json.source_size || '1920x1080').split('x').map(Number);\nconst W = size[0], H = size[1];\n\n// Camera looks (shots that look the same when cut together) and what each shot shows; falls back to setup ids.\n// The AI's look is REFINED BY SUBJECT in code: within one look, the hero product, another product part, a model held in the hands\n// and a plain scene are different pictures to a viewer, so they count as different looks even if the AI merged them.\nlet LOOKS = { looks: [], shots: {} };\ntry { LOOKS = JSON.parse($('Group camera looks').first().json.stdout); } catch (e) { /* no looks: use setup ids */ }\nconst lookInfo = s => (LOOKS.shots || {})[shots.indexOf(s)] || null;\nconst tagsOf = s => { const L = lookInfo(s); return (L && L.tags) || []; };\nconst isHero = s => tagsOf(s).includes('hero');\nconst showsProduct = s => tagsOf(s).includes('hero') || tagsOf(s).includes('product');   // the product IN USE, not a card lying in the background\nconst subjectOf = s => { const t = tagsOf(s); return t.includes('hero') ? 'hero' : t.includes('product') ? 'product' : (t.includes('model') && !t.includes('exercise')) ? 'model' : 'scene'; };\nconst lookId = s => { const L = lookInfo(s); return (L ? L.look : 'setup ' + (s && s.setup_id)) + '/' + subjectOf(s); };\nconst isStatic = s => tagsOf(s).includes('static') || /almost no visible movement|reads as an idle|static/i.test((s && s.editor_notes) || '');\n\n// Precision pass (exact framing boxes, body boxes, stability, focus and exact look-away times)\nlet precise = { pictures: [], eyes: [] };\ntry { precise = JSON.parse($('Measure framing and eye contact').first().json.stdout); } catch (e) { /* no precision pass: use the first-read log */ }\n// A measurement is used when it was taken at the planned time, or when its window covers the picture actually shown\nconst preciseOf = (v, d, vPlan) => {\n  const ps = (precise.pictures || []).filter(p => p.core);\n  return ps.find(p => vPlan !== undefined && Math.abs(p.v - vPlan) < 0.06) || ps.find(p => v >= p.v - 0.3 && v + d <= p.v + p.dur + 1.0) || null;\n};\nconst withCore = (shot, v, d, vPlan) => {\n  const p = preciseOf(v, d, vPlan);\n  return p ? { ...shot, core: p.core, body: p.body || null, precise_core: true, unstable: p.stable === false, soft: p.sharp === false, unstable_why: p.problem || '' } : shot;\n};\nconst lookAways = (shot, a, b) => {\n  const e = (precise.eyes || []).find(e => e.from <= a + 0.01 && e.to >= b - 0.01);\n  return e ? { list: (e.look_away || []).filter(([s, t]) => t - s >= GLANCE), exact: true } : { list: shot.look_away || [], exact: false };   // ignore micro-glances and blinks\n};\n\n// Reads the plan; if the answer was cut off, recovers the complete \"timeline\" array\nfunction parsePlan(t) {\n  const clean = t.replace(/```json|```/g, '').trim();\n  try { return JSON.parse(clean); } catch (e) {}\n  const k = clean.indexOf('\"timeline\"');\n  const s = clean.indexOf('[', k);\n  let depth = 0, inStr = false, esc = false;\n  for (let i = s; i >= 0 && i < clean.length; i++) {\n    const ch = clean[i];\n    if (inStr) { if (esc) esc = false; else if (ch === '\\\\') esc = true; else if (ch === '\"') inStr = false; continue; }\n    if (ch === '\"') inStr = true;\n    else if (ch === '[') depth++;\n    else if (ch === ']') { depth--; if (depth === 0) return { timeline: JSON.parse(clean.slice(s, i + 1)), human_review_notes: ['Planner answer was cut off; only the timeline was recovered.'], truncated: true }; }\n  }\n  throw new Error('Could not read the edit plan.');\n}\n\n// ===== SETTINGS: universal rules from config\\editorial_rules.json, per-video numbers from config\\brief.json =====\nconst BRIEF = JSON.parse($('Read brief').first().json.stdout);\nconst RULES = JSON.parse($('Read rules').first().json.stdout);\nconst HR = RULES.hard || {};\nconst TITLE = HR.title || {};\nconst SEVR = HR.severity || {};\nconst SEV = { defect: SEVR.visible_defect ?? 3, repeat: SEVR.repeated_look ?? 2, blur: SEVR.blurred_background ?? 1.5, still: SEVR.static_picture ?? 1 };\nconst FPS = 30000 / 1001;\nconst SPEED = BRIEF.speed || 1.1;\nconst MIN_SEC = BRIEF.min_seconds ?? 30, MAX_SEC = BRIEF.max_seconds ?? 120;\nlet ORDER = (BRIEF.structure || []).map(s => String(s).split(':')[0].trim()).filter(Boolean);\nif (!ORDER.length) ORDER = ['hook', 'benefit_1', 'benefit_2', 'cta'];\nconst FIRST_ROLE = ORDER[0], LAST_ROLE = ORDER[ORDER.length - 1];\nconst MIN_BROLL = HR.min_broll_seconds ?? 3.0;            // B-roll shorter than this feels like a flash\nconst MAX_BROLL = HR.max_broll_seconds ?? 5.0;            // no single B-roll picture runs longer than this (long lines get split)\nconst MIN_CLIP = HR.min_clip_seconds ?? 1.2;              // no clip in the finished edit may be shorter than this (no flash frames)\nconst COVER_MIN = HR.look_away_cover_min_seconds ?? 1.5;  // a B-roll cutaway that only hides a look-away can be shorter\nconst MIN_FACE = HR.min_face_piece_seconds ?? 1.5;        // never leave a face piece shorter than this\nconst MAX_SHOT = HR.max_shot_seconds ?? 6.0;              // pictures longer than this are flagged for review\nconst ALLOW_SPLIT = HR.allow_same_shot_split === true;    // off by default: splitting one shot into tight + wide looks like a near-identical cut\nconst MAX_SAME_ANGLE = HR.max_same_angle_cuts ?? 0;       // cuts allowed between two B-roll shots of the same camera look\nconst MAX_SAME_ACTION = HR.max_same_action_cuts ?? 0;     // cuts allowed between two B-roll shots of the same action or subject\nconst MAX_PER_LOOK = HR.max_uses_per_look ?? 2;           // how often one camera look may appear as B-roll in the whole video\nconst MAX_PER_PRODUCT_LOOK = HR.max_uses_product_look ?? 3;\nconst MIN_PRODUCT = HR.min_product_shots ?? 3;            // reported if the edit shows fewer product pictures than this\nconst PRODUCT_SHARE = HR.product_share ?? 0.4;            // share of B-roll time that shows the product in use; the rest matches the words\nconst MAX_HOOK = HR.max_hook_seconds ?? 10;               // finished seconds\nconst PRES_TIGHT = HR.presenter_head_and_shoulders !== false;\nconst KEEP_LAST_FACE_WHOLE = HR.cta_face_shot_never_split !== false;   // the call to action is one face shot: never covered, never split\nconst OWN_FIRST = HR.own_picture_first !== false;         // try the footage recorded with the line first\nconst VARY_ZOOM = HR.split_only_if_zoom_differs_by ?? 0.35;\nconst GLANCE = HR.ignore_glances_under_seconds ?? 0.3;\nconst MAX_ZOOM = Math.min(1.5, Math.max(1, H / 1440));   // punch in only as far as the source resolution allows (4K: 1.5x, 1080p: none)\nconst BREATH = 1.12;       // tight framing: the core fills about 90% of the frame\nconst CORE_MARGIN = 0.01;  // preferred breathing room around the core (dropped if that is the only way to crop vertically)\nconst CTX_MARGIN = 0.03;   // breathing room around the context in fit mode\nconst MIN_FG_H = 450;      // fit mode: picture band under 450 px tall = subject too small\nconst LA_LOG = [0.5, 0.3], LA_EXACT = [0.25, 0.15];   // look-away safety window: rough log vs exact precision pass\nconst snap = t => Math.round(t * FPS) / FPS;\nconst even = v => Math.max(0, Math.round(v / 2) * 2);\nconst clamp = (v, a, b) => Math.min(b, Math.max(a, v));\nconst shotAt = t => shots.find(s => t >= s.start && t < s.end) || shots[shots.length - 1];\nconst touch = (a, b) => Math.abs(a - b) < 0.02;\nconst isPresenter = s => s.type === 'presenter_to_camera' || s.type === 'presenter_other';\nconst talkingFace = s => !!s && (isPresenter(s) || s.speaking_to_camera === true);   // HARD RULE: never shown under other words\nconst hitsLookAway = (shot, v, d) => {\n  const la = lookAways(shot, v, v + d), [b4, af] = la.exact ? LA_EXACT : LA_LOG;\n  return la.list.some(([s, e]) => v < e + af && v + d > s - b4);\n};\nconst words = t => String(t || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\\s+/).filter(Boolean);\nconst sim = (a, b) => { const A = new Set(words(a)), B = new Set(words(b)); let n = 0; A.forEach(w => { if (B.has(w)) n++; }); return n / Math.max(1, Math.min(A.size, B.size)); };\nconst actionOf = s => String((s && (s.exercise || (s.core && s.core.what))) || '').toLowerCase().trim();\nconst sameActionAs = (a, b) => !!a && !!b && sim(a, b) >= 0.7;   // labels from the shot log, compared by word overlap\nconst notes = [...(plan.human_review_notes || [])];\nconst framingLog = [];\n\n// Product pool: every 5 s window of every usable product shot (SAME formula as List pictures to measure, so each window was measured)\nconst poolWindows = s => { const out = []; for (let v = s.start + 0.5; v + 3 <= s.end - 0.3; v += 5) out.push([+v.toFixed(2), +Math.min(5, s.end - 0.3 - v).toFixed(2)]); return out; };\nconst POOL = [];\nshots.forEach(s => {\n  if (!showsProduct(s) || s.broll_ok === false || isPresenter(s) || s.type === 'black_or_transition') return;\n  poolWindows(s).forEach(([v]) => POOL.push({ v, hero: isHero(s) }));\n});\nPOOL.sort((a, b) => (b.hero - a.hero) || (a.v - b.v));   // hero product first\n\n// Word timings from AssemblyAI (used to split long lines between words and to remove pauses)\nlet tWords = [];\ntry { tWords = ($('Check transcript').first().json.words || []).map(w => ({ t: String(w.text || '').toLowerCase().replace(/[^a-z]/g, ''), s: w.start / 1000, e: w.end / 1000 })); } catch (e) {}\n\n// ===== FRAMING (general: works from the core and context boxes, for any content) =====\n// A) vertical crop: \"tight\" frames the core with breathing room (punch-in up to MAX_ZOOM); \"wide\" uses the full height.\n//    Breathing room is preferred, not required: if the core only fits without it, crop exactly on the core.\n//    Presenters: framed on head and shoulders (top 60% of the head-and-torso box) when the rules ask for it.\n// B) only if NO vertical crop keeps the core whole: full width over a blurred background\nfunction frameFor(shot, style) {\n  if (!shot || shot.type === 'black_or_transition' || shot.must_keep_cut_in_source === true) return null;\n  const pres = isPresenter(shot);\n  let core = shot.core || shot.must_keep || { x1: 0, x2: 1, y1: 0, y2: 1 };\n  if (pres && PRES_TIGHT) core = { ...core, y2: core.y1 + (core.y2 - core.y1) * 0.6 };\n  const ctx = shot.must_keep || core;\n  const jk = shot.edge_junk || { left: 0, right: 0, top: 0, bottom: 0 };\n  const ccx = (core.x1 + core.x2) / 2, ccy = (core.y1 + core.y2) / 2;\n  const kx1 = Math.min(ctx.x1, core.x1), kx2 = Math.max(ctx.x2, core.x2), kcx = (kx1 + kx2) / 2;\n\n  for (const mg of [CORE_MARGIN, 0]) {\n    const cx1 = clamp(core.x1 - mg, 0, 1), cx2 = clamp(core.x2 + mg, 0, 1);\n    const cy1 = clamp(core.y1 - mg, 0, 1), cy2 = clamp(core.y2 + mg, 0, 1);\n    const needH = Math.max((cy2 - cy1) * H, (cx2 - cx1) * W * 16 / 9);\n    if (!(needH <= H + 1 || pres)) continue;\n    const ch = style === 'wide' ? H : clamp(needH * BREATH, H / MAX_ZOOM, H);\n    const cw = ch * 9 / 16, cwF = cw / W, chF = ch / H;\n    if (cwF > 1) continue;\n    let lo = Math.max(0, cx2 - cwF), hi = Math.min(1 - cwF, cx1);\n    if (lo > hi) { if (!pres) continue; lo = hi = clamp(ccx - cwF / 2, 0, 1 - cwF); }\n    const junkFree = v => v >= jk.left - 1e-6 && v + cwF <= 1 - jk.right + 1e-6;\n    const cands = (pres ? [ccx - cwF / 2, kcx - cwF / 2] : [kcx - cwF / 2, ccx - cwF / 2]).concat([jk.left, 1 - jk.right - cwF]).map(v => clamp(v, lo, hi));\n    const clean = cands.find(junkFree);\n    const x0 = clean !== undefined ? clean : cands[0];\n    let y0 = pres ? cy1 - chF * 0.06 : ccy - chF / 2;            // presenters: small headroom above the head\n    y0 = clamp(y0, Math.max(0, Math.min(cy2 - chF, cy1)), Math.min(1 - chF, cy1));\n    return { mode: 'crop', style: style === 'wide' ? 'wide' : 'tight', zoom: +(H / ch).toFixed(2), margin: mg,\n      x: even(x0 * W), y: even(y0 * H), w: even(cw), h: even(ch), junk_free: clean !== undefined };\n  }\n\n  // B) Last resort: the core is too wide for any vertical crop -> full width, edge junk trimmed, core and context kept\n  const mx1 = clamp(kx1 - CTX_MARGIN, 0, 1), mx2 = clamp(kx2 + CTX_MARGIN, 0, 1);\n  const my1 = clamp(Math.min(ctx.y1, core.y1) - CTX_MARGIN, 0, 1), my2 = clamp(Math.max(ctx.y2, core.y2) + CTX_MARGIN, 0, 1);\n  const L = Math.min(jk.left, mx1), R = Math.max(1 - jk.right, mx2);\n  const T = Math.min(jk.top, my1), B = Math.max(1 - jk.bottom, my2);\n  const w = R - L, h = B - T;\n  let x0 = clamp(kcx - w / 2, L, R - w), y0 = clamp((my1 + my2) / 2 - h / 2, T, B - h);\n  x0 = clamp(x0, Math.max(0, mx2 - w), Math.min(1 - w, mx1));\n  y0 = clamp(y0, Math.max(0, my2 - h), Math.min(1 - h, my1));\n  const fgH = 1080 * (h * H) / (w * W);\n  if (fgH < MIN_FG_H) return null;\n  return { mode: 'fit', style: 'fit', zoom: 1, x: even(x0 * W), y: even(y0 * H), w: even(w * W), h: even(h * H), fg_h: Math.min(1920, even(fgH)) };\n}\n\n// v_plan remembers the planner's picture time (used to find its precise measurement after trims shift v_start)\nlet items = plan.timeline.map(x => ({ ...x, v_plan: x.v_start }));\n\n// 1. Remove silence before the first word of an item (pauses removed)\nitems.forEach(it => {\n  const first = segs.find(s => s.i === (it.segments || [])[0]);\n  if (first && first.start - it.a_start > 0.15 && first.start < it.a_end) {\n    const cut = first.start - 0.05 - it.a_start;\n    it.a_start += cut;\n    if (it.video === 'broll') it.v_start += cut; else it.v_start = it.a_start;\n  }\n});\n\n// 1b. Remove silence after the last word of an item (pauses removed)\nitems.forEach(it => {\n  const ids = it.segments || [];\n  const last = segs.find(s => s.i === ids[ids.length - 1]);\n  if (last && it.a_end - last.end > 0.15 && last.end > it.a_start) {\n    it.a_end = last.end + 0.05;\n  }\n});\n\n// 1c. Keep look-aways off screen: move the cut to the neighbouring B-roll, or cut away to B-roll in the middle and back\n//     Never in the call to action: there a clean take is swapped in (1d) instead, so the face shot stays whole.\nfor (let i = 0; i < items.length; i++) {\n  const it = items[i];\n  if (it.video !== 'sync') continue;\n  if (KEEP_LAST_FACE_WHOLE && it.role === LAST_ROLE) continue;\n  const shot = shotAt(it.a_start + 0.01);\n  const la = lookAways(shot, it.a_start, it.a_end), [b4, af] = la.exact ? LA_EXACT : LA_LOG;\n  for (const [s, e] of la.list) {\n    const ws = s - b4, we = e + af;\n    if (we <= it.a_start || ws >= it.a_end) continue;\n    const prev = items[i - 1], next = items[i + 1];\n    if (ws <= it.a_start + MIN_FACE && we < it.a_end - MIN_FACE && prev && prev.video === 'broll' && touch(prev.a_end, it.a_start)) {\n      prev.a_end = we; it.a_start = we; it.v_start = we;              // B-roll covers the look-away at the start\n    } else if (we >= it.a_end - MIN_FACE && ws > it.a_start + MIN_FACE && next && next.video === 'broll' && touch(next.a_start, it.a_end)) {\n      it.a_end = ws; next.a_start = ws;                                 // B-roll covers the look-away at the end\n    } else if (ws > it.a_start + MIN_FACE && we < it.a_end && (it.backup_pictures || []).length) {\n      // look-away in the middle: cut away to B-roll over it, then back to the face (only if that face piece is long enough)\n      const origEnd = it.a_end;\n      const len = Math.max(we - ws, COVER_MIN);\n      const cs = Math.max(it.a_start + MIN_FACE, ws - (len - (we - ws)) / 2);\n      let ce = Math.min(origEnd, cs + len);\n      if (origEnd - ce < MIN_FACE) ce = origEnd;                        // never leave a face piece shorter than MIN_FACE\n      const b = it.backup_pictures[0];\n      const cover = { role: it.role, segments: it.segments, a_start: cs, a_end: ce, video: 'broll', v_start: b.v_start, v_plan: b.v_start, cover: true, backup_pictures: it.backup_pictures.slice(1) };\n      it.a_end = cs;\n      const add = [cover];\n      if (ce < origEnd) add.push({ ...it, a_start: ce, a_end: origEnd, v_start: ce });\n      items.splice(i + 1, 0, ...add);\n      break;                                                            // the face piece after the cover is checked when the loop reaches it\n    }\n  }\n}\n\n// 1d. A whole-line face shot that still shows a look-away: swap to the cleanest other take of the same line (all takes were eye-checked)\nitems.forEach(it => {\n  if (it.video !== 'sync') return;\n  if (!hitsLookAway(shotAt(it.a_start + 0.01), it.a_start, it.a_end - it.a_start)) return;\n  const ids = it.segments || [];\n  const mine = ids.map(i => segs.find(s => s.i === i)).filter(Boolean);\n  if (!mine.length) return;\n  const whole = Math.abs(it.a_start - mine[0].start) < 0.4 && Math.abs(it.a_end - mine[mine.length - 1].end) < 0.4;\n  if (!whole) return;\n  const text = mine.map(s => s.text).join(' ');\n  const alt = segs.filter(s => !ids.includes(s.i) && sim(s.text, text) >= 0.8).find(s => {\n    const a = s.start - 0.05, d = s.end + 0.05 - a, sh = shotAt(a + 0.06);\n    return isPresenter(sh) && a >= sh.start && a + d <= sh.end - 0.04 && lookAways(sh, a, a + d).exact && !hitsLookAway(sh, a, d);\n  });\n  if (alt) {\n    notes.push(`${it.role}: swapped to the take at ${alt.start}s (segment ${alt.i}) because the planned take shows a look-away.`);\n    it.a_start = alt.start - 0.05; it.a_end = alt.end + 0.05; it.v_start = it.a_start; it.segments = [alt.i];\n  }\n});\n\n// 2. Stretch short B-roll so it never flashes (take time from the next or previous touching item; not the look-away covers)\nfor (let i = 0; i < items.length; i++) {\n  const it = items[i], next = items[i + 1], prev = items[i - 1];\n  if (it.video !== 'broll' || it.cover) continue;\n  let need = MIN_BROLL - (it.a_end - it.a_start);\n  if (need > 0 && next && touch(next.a_start, it.a_end) && next.a_end - next.a_start - need >= 1.5) {\n    it.a_end += need; next.a_start += need;\n    if (next.video === 'sync') next.v_start = next.a_start;\n    need = 0;\n  }\n  if (need > 0 && prev && touch(prev.a_end, it.a_start) && prev.a_end - prev.a_start - need >= 1.5) {\n    prev.a_end -= need; it.a_start -= need; it.v_start = Math.max(0, it.v_start - need);\n  }\n}\n\n// 2b. No B-roll picture runs longer than MAX_BROLL: a long voice-over line is split between two words\n//     (the word end nearest each even cut point), and every part gets its own picture, so variety rules can change it.\nlet splitLines = 0;\nfor (let i = 0; i < items.length; i++) {\n  const it = items[i];\n  if (it.video !== 'broll' || it.cover) continue;\n  const len = it.a_end - it.a_start;\n  if (len <= MAX_BROLL + 0.3) continue;\n  const n = Math.ceil(len / MAX_BROLL), step = len / n;\n  const ends = tWords.filter(w => w.e > it.a_start + 1.5 && w.e < it.a_end - 1.5).map(w => w.e);\n  const cuts = [];\n  for (let k = 1; k < n; k++) {\n    const target = it.a_start + k * step;\n    const t = ends.length ? ends.reduce((b, e) => (Math.abs(e - target) < Math.abs(b - target) ? e : b)) : target;\n    if ((cuts.length ? t - cuts[cuts.length - 1] : t - it.a_start) > 1.5 && it.a_end - t > 1.5) cuts.push(t);\n  }\n  if (!cuts.length) continue;\n  const bounds = [it.a_start, ...cuts, it.a_end];\n  const parts = bounds.slice(0, -1).map((s, k) => {\n    const off = s - it.a_start;\n    return { ...it, a_start: s, a_end: bounds[k + 1], v_start: it.v_start + off, v_plan: it.v_plan + off,\n      backup_pictures: (it.backup_pictures || []).map(b => ({ ...b, v_start: b.v_start + off })), split_part: k + 1 };\n  });\n  items.splice(i, 1, ...parts);\n  i += parts.length - 1;\n  splitLines++;\n}\nif (splitLines) notes.push(`Split ${splitLines} long voice-over line(s) into separate pictures (no B-roll picture runs longer than ${MAX_BROLL}s).`);\n\n// 3. Pick a picture for every item, with a SEVERITY LADDER (numbers editable in the rules file):\n//    Word-matching options: own picture (B-roll lines) -> planner's choice -> backup 1 -> backup 2. Plus the PRODUCT POOL (any unused product moment).\n//    Fatal (never used): talking face as B-roll, a moment already used, crosses a shot change, shot too short, no framing keeps the subject whole.\n//    PRODUCT SHARE: while the product's share of B-roll time is under PRODUCT_SHARE (and always for the first B-roll of the first section),\n//    the product wins among the options with the fewest problems (hero first, pool included). Otherwise the word-matching options win,\n//    and the pool is only used when none of them is usable at all.\nconst clips = [], clipShots = [];\nconst lookUses = {};\nconst usedMoments = [];          // B-roll seconds already on screen (no moment is shown twice)\nlet sameAngleUsed = 0, sameActionUsed = 0, productUsed = 0, firstHasProduct = false, poolUsed = 0;\nlet brollSec = 0, productSec = 0;\nitems.forEach((it, idx) => {\n  const dur = snap(it.a_end - it.a_start);\n  const options = [];\n  if (it.video === 'sync') options.push({ video: 'sync', v_start: it.a_start, v_plan: it.v_plan, label: 'chosen' });\n  if (it.video === 'broll' && OWN_FIRST && !it.cover) options.push({ video: 'broll', v_start: it.a_start, v_plan: undefined, label: 'own picture' });\n  if (it.video === 'broll') options.push({ video: 'broll', v_start: it.v_start, v_plan: it.split_part ? undefined : it.v_plan, label: 'chosen' });\n  (it.backup_pictures || []).forEach((b, n) => options.push({ ...b, video: 'broll', v_plan: it.split_part ? undefined : b.v_start, label: 'backup ' + (n + 1) }));\n  if (it.video === 'broll' && !it.cover) POOL.forEach(p => options.push({ video: 'broll', v_start: p.v, v_plan: undefined, label: 'product pool' }));\n  const prevClip = clips[clips.length - 1];\n\n  const evaluate = op => {\n    let v = op.video === 'sync' ? it.a_start : op.v_start;\n    const base = shotAt(v + 0.01);\n    if (v + dur > base.end - 0.04) {\n      if (op.video === 'sync') return { op, fatal: 'crosses a shot change' };\n      v = base.end - dur - 0.04;\n      if (v < base.start) return { op, fatal: 'shot too short' };\n    }\n    if (op.video === 'broll' && talkingFace(base)) return { op, fatal: 'a talking face can never be shown under other words' };\n    if (base.type === 'black_or_transition') return { op, fatal: 'black frame' };\n    if (op.video === 'broll' && usedMoments.some(([a, b]) => v < b - 0.2 && v + dur > a + 0.2)) return { op, fatal: 'this moment is already in the edit' };\n    const shot = op.video === 'broll' ? withCore(base, v, dur, op.v_plan) : base;\n    const frame = frameFor(shot, 'tight');\n    if (!frame) return { op, fatal: 'no framing keeps the subject whole' };\n    const fails = [];\n    if (op.video === 'sync' && hitsLookAway(base, v, dur)) fails.push([SEV.defect, 'look-away would be on screen']);\n    if (op.video === 'broll' && base.broll_ok === false) fails.push([SEV.defect, 'marked not usable as B-roll']);\n    if (shot.unstable) fails.push([SEV.defect, 'unstable picture (' + (shot.unstable_why || 'movement in frame') + ')']);\n    if (shot.soft) fails.push([SEV.defect, 'out of focus or motion-blurred']);\n    const look = lookId(base);\n    let sameAngle = false, sameAction = false;\n    if (op.video === 'broll') {\n      const afterBroll = prevClip && prevClip.video === 'broll';\n      sameAngle = afterBroll && prevClip.look === look;\n      if (sameAngle && sameAngleUsed >= MAX_SAME_ANGLE) fails.push([SEV.repeat, 'same camera look as the previous shot (' + look + ')']);\n      sameAction = afterBroll && sameActionAs(prevClip.action, actionOf(base));\n      if (sameAction && sameActionUsed >= MAX_SAME_ACTION) fails.push([SEV.repeat, 'same action as the previous shot']);\n      const cap = showsProduct(base) ? MAX_PER_PRODUCT_LOOK : MAX_PER_LOOK;\n      if ((lookUses[look] || 0) >= cap) fails.push([SEV.repeat, `camera look ${look} already used ${cap} times`]);\n      if (isStatic(base)) fails.push([SEV.still, 'static, low-movement picture']);\n    }\n    if (frame.mode === 'fit') fails.push([SEV.blur, 'only fits with a blurred background']);\n    const worst = fails.reduce((m, f) => Math.max(m, f[0]), 0);\n    return { op, v, base, shot, look, frame, d: dur, fails, worst, sameAngle, sameAction,\n      product: op.video === 'broll' && showsProduct(base), hero: op.video === 'broll' && isHero(base) };\n  };\n\n  const evals = options.map(evaluate);\n  const usable = evals.filter(e => !e.fatal);\n  // Product share: would skipping the product here leave it under its share of B-roll time?\n  const productNeeded = it.video === 'broll' && ((productSec / Math.max(0.1, brollSec + dur)) < PRODUCT_SHARE || (it.role === FIRST_ROLE && !firstHasProduct));\n  const wordMatch = usable.filter(e => e.op.label !== 'product pool');\n  const candidates = productNeeded ? usable : (wordMatch.length ? wordMatch : usable);\n  const rankOf = e => (productNeeded ? (e.hero ? 0 : e.product ? 1 : 2) : 0);\n  let pick = null;\n  if (candidates.length) {\n    pick = candidates.reduce((b, e) => (e.worst < b.worst || (e.worst === b.worst && rankOf(e) < rankOf(b)) ? e : b));\n    if (pick.worst > 0) notes.push(`Item ${idx + 1} (${it.role}): no picture passed every check; used ${pick.op.label}, the least severe problem: ${pick.fails.filter(f => f[0] === pick.worst).map(f => f[1]).join('; ')}.`);\n  }\n  if (!pick) {\n    // Nothing usable at all: show the moment the audio was recorded (picture and sound from the same moment, so a face is always in sync)\n    const v = it.a_start, base = shotAt(v + 0.01);\n    const asSync = it.video === 'sync' || isPresenter(base);\n    const d = Math.min(dur, snap(base.end - v - 0.04));\n    const shot = asSync ? base : withCore(base, v, d, undefined);\n    pick = { op: { video: asSync ? 'sync' : 'broll', label: 'fallback (own moment)' }, v, base, shot, look: lookId(base), d, fails: [], worst: 0, sameAngle: false, sameAction: false,\n      product: !asSync && showsProduct(base), hero: !asSync && isHero(base),\n      frame: frameFor(shot, 'tight') || { mode: 'fit', style: 'fit', zoom: 1, x: 0, y: 0, w: even(W), h: even(H), fg_h: Math.min(1920, even(1080 * H / W)) } };\n    notes.push(`Item ${idx + 1} (${it.role}): no option was usable. Showed the recorded moment instead; check manually.`);\n  }\n  if (pick.frame.junk_free === false) notes.push(`Item ${idx + 1} (${it.role}): no crop avoids the edge junk (e.g. mat edge) in this shot; check manually.`);\n  if (pick.sameAngle) sameAngleUsed++;\n  if (pick.sameAction) sameActionUsed++;\n  if (pick.op.video === 'broll') {\n    lookUses[pick.look] = (lookUses[pick.look] || 0) + 1;\n    usedMoments.push([pick.v, pick.v + pick.d]);\n    brollSec += pick.d;\n    if (pick.product) { productUsed++; productSec += pick.d; if (it.role === FIRST_ROLE) firstHasProduct = true; }\n    if (pick.op.label === 'product pool') poolUsed++;\n  }\n  framingLog.push({ item: idx + 1, role: it.role, video: pick.op.video, used: pick.op.label, at: +pick.v.toFixed(2), look: pick.look, setup: pick.shot.setup_id, action: actionOf(pick.shot),\n    product: !!pick.product, hero: !!pick.hero, product_needed: productNeeded, mode: pick.frame.mode, zoom: pick.frame.zoom, precise_core: !!pick.shot.precise_core, split_part: it.split_part || 0,\n    problems_accepted: pick.fails.map(f => f[1]), cover: !!it.cover,\n    rejected: evals.filter(e => e !== pick && e.op.label !== 'product pool').map(e => e.op.label + ': ' + (e.fatal || e.fails.map(f => f[1]).join(', ') || 'not needed')) });\n\n  // One picture = one clip. Splitting a shot into tight + wide pieces is off unless the rules switch it on.\n  const altFrame = ALLOW_SPLIT && pick.frame.mode === 'crop' ? frameFor(pick.shot, pick.frame.style === 'wide' ? 'tight' : 'wide') : null;\n  const canVary = altFrame && altFrame.mode === 'crop' && Math.abs(altFrame.zoom - pick.frame.zoom) >= VARY_ZOOM;\n  const pieces = (pick.d > MAX_SHOT && canVary && pick.op.video === 'broll') ? Math.ceil(pick.d / 4) : 1;\n  if (pick.d > MAX_SHOT && pieces === 1 && !(KEEP_LAST_FACE_WHOLE && it.role === LAST_ROLE)) notes.push(`Item ${idx + 1} (${it.role}): picture runs ${pick.d.toFixed(1)}s, longer than ${MAX_SHOT}s; check the pacing.`);\n  const plen = snap(pick.d / pieces);\n  for (let k = 0; k < pieces; k++) {\n    const off = k * plen;\n    const d = k === pieces - 1 ? snap(pick.d - off) : plen;\n    const fr = (k % 2) ? altFrame : pick.frame;\n    clips.push({ role: it.role, video: pick.op.video, a_start: +(it.a_start + off).toFixed(3), v_start: +(pick.v + off).toFixed(3),\n      dur: +d.toFixed(3), shot_key: `${pick.shot.start}-${pick.shot.end}`, setup: pick.shot.setup_id, look: pick.look, action: actionOf(pick.shot),\n      product: !!pick.product, picture: pick.op.label, ...fr });\n    clipShots.push(pick.shot);\n  }\n});\n\n// 4. Two clips in a row from the same setup with the same framing look like a jump cut -> alternate tight and wide (only if clearly different)\nfor (let i = 1; i < clips.length; i++) {\n  const p = clips[i - 1], c = clips[i];\n  if (c.setup === p.setup && c.mode === 'crop' && p.mode === 'crop' && c.style === p.style) {\n    const alt = frameFor(clipShots[i], c.style === 'wide' ? 'tight' : 'wide');\n    if (alt && alt.mode === 'crop' && Math.abs(alt.zoom - c.zoom) >= VARY_ZOOM) Object.assign(c, alt);\n  }\n}\n\n// 4b. Remove pauses and filler words INSIDE voice-over (B-roll) clips using AssemblyAI word timings.\n//     Face (sync) clips keep their audio intact, because cutting it would create visible jump cuts.\n//     Skipped when it would leave the clip shorter than MIN_CLIP (that is what caused flash frames).\n//     LENGTH BUDGET: never trims the video below the client's minimum length (+1 s safety); leftover pauses stay and are noted.\nconst PAUSE_MAX = HR.pause_max_seconds ?? 0.35, KEEP = HR.pause_keep_seconds ?? 0.12;\nconst FILLERS = new Set(HR.filler_words || ['um', 'uh', 'uhm', 'er', 'erm', 'ah', 'hmm', 'mm']);\nconst removable = [];\nfor (let i = 0; i < tWords.length; i++) {\n  const w = tWords[i], n = tWords[i + 1];\n  if (FILLERS.has(w.t)) removable.push([w.s - 0.02, w.e + 0.02]);\n  if (n && n.s - w.e > PAUSE_MAX) removable.push([w.e + KEEP / 2, n.s - KEEP / 2]);\n}\nconst speechSegments = (a0, a1) => {\n  const cuts = removable.filter(([s, e]) => e > a0 && s < a1).map(([s, e]) => [Math.max(s, a0), Math.min(e, a1)]).filter(([s, e]) => e - s > 0.05).sort((x, y) => x[0] - y[0]);\n  const merged = [];\n  cuts.forEach(c => { const l = merged[merged.length - 1]; if (l && c[0] <= l[1] + 0.05) l[1] = Math.max(l[1], c[1]); else merged.push([...c]); });\n  const out = []; let cur = a0;\n  merged.forEach(([s, e]) => { if (s > cur) out.push([cur, s]); cur = Math.max(cur, e); });\n  if (a1 > cur) out.push([cur, a1]);\n  return out.filter(([s, e]) => e - s > 0.04);\n};\nconst lengthBudget = Math.max(0, clips.reduce((a, c) => a + c.dur, 0) - (MIN_SEC + 1) * SPEED);   // seconds of source we may still remove\nlet removedSec = 0, keptForLength = 0;\nclips.forEach(c => {\n  if (c.video !== 'broll' || !tWords.length) return;\n  const kept = speechSegments(c.a_start, c.a_start + c.dur);\n  const keptSec = kept.reduce((a, [s, e]) => a + e - s, 0);\n  if (!kept.length || c.dur - keptSec < 0.1) return;\n  if (snap(keptSec) < MIN_CLIP) return;                                  // would become a flash: keep the clip as it is\n  const cut = c.dur - snap(keptSec);\n  if (removedSec + cut > lengthBudget) { keptForLength += cut; return; } // would push the video under the minimum length\n  removedSec += cut;\n  c.audio = kept.map(([s, e]) => [+s.toFixed(3), +e.toFixed(3)]);\n  c.dur = +snap(keptSec).toFixed(3);\n});\nif (removedSec > 0) notes.push(`Removed ${removedSec.toFixed(1)} s of pauses and filler words inside voice-over clips (face clips untouched to avoid jump cuts).`);\nif (keptForLength > 0) notes.push(`Kept ${keptForLength.toFixed(1)} s of pauses so the video stays above the ${MIN_SEC} s minimum. The plan was close to the minimum length.`);\n\n// 4c. No flash frames: any clip shorter than MIN_CLIP is merged into a neighbouring B-roll clip of the same section\n//     (its sound is kept; the neighbour's picture simply runs longer)\nfor (let i = 0; i < clips.length; i++) {\n  const c = clips[i];\n  if (c.dur >= MIN_CLIP) continue;\n  const pieces = c.audio || [[c.a_start, +(c.a_start + c.dur).toFixed(3)]];\n  const prev = clips[i - 1], next = clips[i + 1];\n  const own = k => clips[k].audio || [[clips[k].a_start, +(clips[k].a_start + clips[k].dur).toFixed(3)]];\n  if (prev && prev.video === 'broll' && prev.role === c.role && prev.v_start + prev.dur + c.dur <= clipShots[i - 1].end - 0.04) {\n    prev.audio = own(i - 1).concat(pieces);\n    prev.dur = +snap(prev.dur + c.dur).toFixed(3);\n  } else if (next && next.video === 'broll' && next.role === c.role && next.v_start - c.dur >= clipShots[i + 1].start) {\n    next.audio = pieces.concat(own(i + 1));\n    next.a_start = pieces[0][0];\n    next.v_start = +(next.v_start - c.dur).toFixed(3);\n    next.dur = +snap(next.dur + c.dur).toFixed(3);\n  } else {\n    notes.push(`Clip ${i + 1} (${c.role}) is only ${c.dur}s long and could not be merged; check manually.`);\n    continue;\n  }\n  notes.push(`Merged a ${c.dur}s flash clip (${c.role}) into its neighbour.`);\n  clips.splice(i, 1); clipShots.splice(i, 1); i--;\n}\n\n// 5. CLIENT REQUIREMENTS (hard rules from the brief): stop the workflow if broken\nconst total = clips.reduce((a, c) => a + c.dur, 0);\nconst after = total / SPEED;\nconst rank = clips.map(c => ORDER.indexOf(c.role));\nconst broken = [];\nif (rank.some(r => r < 0)) broken.push('Unknown section name in the plan.');\nfor (let i = 1; i < rank.length; i++) if (rank[i] < rank[i - 1]) { broken.push('Sections are out of order.'); break; }\nORDER.forEach(r => { if (!clips.some(c => c.role === r)) broken.push('Missing section: ' + r + '.'); });\nif (after < MIN_SEC || after > MAX_SEC) broken.push(`Finished length ${after.toFixed(1)} s is outside ${MIN_SEC} to ${MAX_SEC} s.`);\nif (broken.length) throw new Error('CLIENT REQUIREMENTS FAILED: ' + broken.join(' '));\nconst lastClip = clips[clips.length - 1];\nif (KEEP_LAST_FACE_WHOLE && lastClip && lastClip.video !== 'sync' && clips.some(c => c.role === LAST_ROLE && c.video === 'sync')) notes.push(`The ${LAST_ROLE} does not end on the presenter's face; check the ending.`);\n\n// 6. Quality metrics\nconst faceSec = clips.filter(c => c.video === 'sync').reduce((a, c) => a + c.dur, 0);\nconst faceRatio = total ? faceSec / total : 0;\nif (faceRatio < 0.4) notes.push(`Face time is ${(faceRatio * 100).toFixed(0)}% (target about 50%). Limited by the footage: on-camera takes exist only for some lines.`);\nlet sameAngleCuts = 0, sameActionCuts = 0, sameShotCuts = 0;\nfor (let i = 1; i < clips.length; i++) {\n  if (clips[i].shot_key === clips[i - 1].shot_key) sameShotCuts++;\n  if (clips[i].video !== 'broll' || clips[i - 1].video !== 'broll') continue;\n  if (clips[i].look === clips[i - 1].look) sameAngleCuts++;\n  if (sameActionAs(clips[i].action, clips[i - 1].action)) sameActionCuts++;\n}\nconst brollClips = clips.filter(c => c.video === 'broll');\nconst distinctLooks = new Set(brollClips.map(c => c.look)).size;\nconst productShots = brollClips.filter(c => c.product).length;\nconst brollTotal = brollClips.reduce((a, c) => a + c.dur, 0);\nconst productShare = brollTotal ? brollClips.filter(c => c.product).reduce((a, c) => a + c.dur, 0) / brollTotal : 0;\nconst ownPictures = framingLog.filter(f => f.used === 'own picture').length;\nconst longestBroll = brollClips.reduce((m, c) => Math.max(m, c.dur), 0);\nconst hookSec = clips.filter(c => c.role === ORDER[0]).reduce((a, c) => a + c.dur, 0) / SPEED;\nif (hookSec > MAX_HOOK) notes.push(`The ${ORDER[0]} runs ${hookSec.toFixed(1)}s in the finished video (target ${MAX_HOOK}s or less).`);\nif ((LOOKS.looks || []).length && productShots < MIN_PRODUCT) notes.push(`Only ${productShots} B-roll clip(s) clearly show the product in use (target ${MIN_PRODUCT}).`);\nconst shortest = clips.reduce((m, c) => Math.min(m, c.dur), Infinity);\n\n// 7. TITLE: start time from the brief. Position: every height from 8% to 70% (phone safe area) is tried, preferred zones first,\n//    and the spot that covers the LEAST wins. Covering the subject (core: subject, product, face) counts 3x worse than\n//    covering the rest of the person or the props (legs, clothing). So with no free space it lands on legs, never on toes.\nconst TD = TITLE.duration_seconds ?? 4;\nconst starts = []; let acc = 0;\nclips.forEach(c => { starts.push(acc / SPEED); acc += c.dur / SPEED; });   // where each clip starts in the finished video\nlet titleAt = 0.4;\nif (BRIEF.title_position === 'first_face') {\n  const f = clips.findIndex(c => c.video === 'sync');\n  if (f >= 0 && starts[f] <= 5) titleAt = +(starts[f] + 0.2).toFixed(2);\n  else notes.push('Title kept at the start: the first on-camera shot comes too late for \"title in the first seconds\".');\n}\n// where a box from the source frame lands in the finished 1080x1920 frame\nconst toFrame = (c, k) => {\n  const x1 = (k.x1 * W - c.x) * 1080 / c.w, x2 = (k.x2 * W - c.x) * 1080 / c.w;\n  if (c.mode === 'fit') {\n    const top = (1920 - c.fg_h) / 2;\n    return { x1, x2, y1: top + (k.y1 * H - c.y) / c.h * c.fg_h, y2: top + (k.y2 * H - c.y) / c.h * c.fg_h };\n  }\n  return { x1, x2, y1: (k.y1 * H - c.y) * 1920 / c.h, y2: (k.y2 * H - c.y) * 1920 / c.h };\n};\nconst under = clips.map((c, i) => i).filter(i => starts[i] < titleAt + TD && starts[i] + clips[i].dur / SPEED > titleAt);\nconst layers = under.map(i => {\n  const s = clipShots[i], c = clips[i];\n  return { core: toFrame(c, (s && s.core) || { x1: 0, x2: 1, y1: 0, y2: 1 }), rest: [s && s.must_keep, s && s.body].filter(Boolean).map(k => toFrame(c, k)) };\n});\nconst TX1 = 140, TX2 = 940, TH = 180;   // the title block in the finished frame: about 800 px wide, 180 px tall\nconst overlap = (b, top) => Math.max(0, Math.min(b.x2, TX2) - Math.max(b.x1, TX1)) * Math.max(0, Math.min(b.y2, top + TH) - Math.max(b.y1, top));\nconst cost = yf => { const top = yf * 1920 - 20; return layers.reduce((s, L) => s + 3 * overlap(L.core, top) + L.rest.reduce((a, b) => a + overlap(b, top), 0), 0); };\nconst ZONES = { upper_third: 0.12, middle: 0.45, lower_third: 0.72 };     // top of the title block, as a share of the frame height\nconst preferred = (TITLE.zones_in_order || ['lower_third', 'upper_third']).map(z => ZONES[z]).filter(v => v !== undefined);\nconst scan = []; for (let k = 4; k <= 35; k++) scan.push(+(k * 0.02).toFixed(2));   // 8% to 70% of the height\nconst candidates = TITLE.avoid_subject === false ? preferred : preferred.concat(scan);\nlet titleY = candidates[0] ?? 0.72, bestCost = Infinity;\ncandidates.forEach(yf => { const s = cost(yf); if (s < bestCost - 1) { bestCost = s; titleY = yf; } });   // preferred zones win ties\nconst titleClean = bestCost < 1;\nconst touchesSubject = layers.some(L => overlap(L.core, titleY * 1920 - 20) > 0);\nconst titleZone = Object.keys(ZONES).find(z => ZONES[z] === titleY) || `${Math.round(titleY * 100)}% of height`;\nif (!titleClean) notes.push(`Title: no completely free space in the opening shots; placed at ${titleZone}, where it covers the least` +\n  (touchesSubject ? ', but it still touches the subject. Check it.' : ' (part of the person, not the subject). Check it.'));\n\nreturn [{ json: {\n  clip_count: clips.length,\n  total_seconds: +total.toFixed(2),\n  after_speedup: +after.toFixed(2),\n  hook_seconds: +hookSec.toFixed(1),\n  shortest_clip_seconds: +shortest.toFixed(2),\n  longest_broll_seconds: +longestBroll.toFixed(2),\n  lines_split: splitLines,\n  face_time_percent: +(faceRatio * 100).toFixed(1),\n  ends_on_face: !!(lastClip && lastClip.video === 'sync'),\n  own_pictures_used: ownPictures,\n  product_pool_used: poolUsed,\n  product_share_percent: +(productShare * 100).toFixed(0),\n  product_share_target_percent: Math.round(PRODUCT_SHARE * 100),\n  distinct_broll_looks: distinctLooks,\n  look_uses: lookUses,\n  product_shots: productShots,\n  same_shot_cuts: sameShotCuts,\n  same_angle_cuts: sameAngleCuts,\n  same_action_cuts: sameActionCuts,\n  blurred_background_clips: clips.filter(c => c.mode === 'fit').length,\n  precise_framing_used: framingLog.filter(f => f.precise_core).length,\n  look_away_covers: framingLog.filter(f => f.cover).length,\n  pauses_removed_seconds: +removedSec.toFixed(2),\n  pauses_kept_for_length: +keptForLength.toFixed(2),\n  title_at: titleAt,\n  title_duration: TD,\n  title_zone: titleZone,\n  title_clean: titleClean,\n  title_touches_subject: touchesSubject,\n  title_y: titleY,\n  title_box_alpha: !titleClean && TITLE.fallback_darker_box ? 0.7 : 0.45,\n  source_size: W + 'x' + H,\n  plan_truncated: !!plan.truncated,\n  framing_log: framingLog,\n  clips,\n  human_review_notes: notes\n} }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        928,
+        912
+      ],
+      "id": "63e2346c-c49b-4ced-845b-7a6b84716ebd",
+      "name": "Build timeline"
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\nconst B = JSON.parse($('Read brief').first().json.stdout);\nconst [W, H] = String(data.source_size || '1920x1080').split('x').map(Number);\nconst OUT = 'F:\\\\video-automation\\\\Output\\\\' + (B.output_file || 'final.mp4');\n// make the title text safe for the title-card filter (no double quotes, curly apostrophe, escaped colons)\nconst esc = s => String(s || '').replace(/\"/g, '').replace(/'/g, '\\u2019').replace(/:/g, '\\\\:');\nconst aStart = c => c.audio ? c.audio[0][0] : c.a_start;\nconst aEnd = c => c.audio ? c.audio[c.audio.length - 1][1] : c.a_start + c.dur;\nconst clipStr = data.clips.map((c, i, all) => {\n  const w = Math.min(c.w, W), h = Math.min(c.h, H);\n  const x = Math.max(0, Math.min(c.x, W - w)), y = Math.max(0, Math.min(c.y, H - h));\n  // short fade where the speech continues straight into the next/previous clip (no audible dip), normal fade elsewhere\n  const touchPrev = i > 0 && Math.abs(aStart(c) - aEnd(all[i - 1])) < 0.03;\n  const touchNext = i < all.length - 1 && Math.abs(aStart(all[i + 1]) - aEnd(c)) < 0.03;\n  const audio = c.audio ? c.audio.map(([s, e]) => `${s}~${e}`).join('+') : '';\n  return [c.mode, (+c.v_start).toFixed(3), (+c.a_start).toFixed(3), (+c.dur).toFixed(3), x, y, w, h, c.fg_h || 1080,\n          touchPrev ? 0.005 : 0.015, touchNext ? 0.005 : 0.015, audio, c.video === 'broll' ? 1 : 0].join('|');\n}).join(';');\n// speed comes from the brief, so the render always matches the length check in Build timeline\nconst SPEED = B.speed || 1.1;\nconst cmd = `node F:\\\\video-automation\\\\scripts\\\\render.js \"${OUT}\" ${data.title_at ?? 0.4} \"${clipStr}\" \"${esc(B.title_line_1)}\" \"${esc(B.title_line_2)}\" ${data.title_y ?? 0.72} ${data.title_box_alpha ?? 0.45} ${data.title_duration ?? 4} ${SPEED}`;\n// Windows limits a command to about 8,191 characters; stop with a clear message instead of a confusing failure\nif (cmd.length > 8000) throw new Error(`Render command is ${cmd.length} characters (Windows limit about 8,191). This edit has too many clips for one command; see roadmap: pass the clip list as a JSON file.`);\nreturn [{ json: { cmd, clip_count: data.clips.length, out: OUT, cmd_length: cmd.length } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1152,
+        912
+      ],
+      "id": "8e249cee-afc1-4f3c-8994-7df491f4cea0",
+      "name": "Build final render command"
+    },
+    {
+      "parameters": {
+        "command": "=del /q F:\\video-automation\\Work\\review_*.jpg 2>nul & ffmpeg -y -loglevel error -i {{ $('Build final render command').first().json.out }} -vf \"fps=3,scale=270:-2,drawtext=fontfile='C\\:/Windows/Fonts/arial.ttf':text='%{pts}':x=4:y=4:fontsize=16:fontcolor=white:box=1:boxcolor=black@0.7,tile=8x2\" -q:v 4 F:\\video-automation\\Work\\review_%02d.jpg"
+      },
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        1600,
+        912
+      ],
+      "id": "5660cd60-14b2-4ff2-a332-5066ced932cc",
+      "name": "Make review grids",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "command": "=node F:\\video-automation\\scripts\\review.js \"{{ $('Build timeline').first().json.clips.map(c => c.role + ':' + c.video + ':' + c.mode + ':' + c.dur).join(',') }}\""
+      },
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        1824,
+        912
+      ],
+      "id": "1ac86ae8-fb07-45e5-b25e-121f12a92a34",
+      "name": "Fable reviews the video",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// List pictures to measure: every picture the edit might use goes to the precision pass\n//  - B-roll: the line's OWN picture (footage recorded with that audio), the chosen picture and every backup\n//  - PRODUCT POOL: every moment (5 s windows) of every shot tagged hero or product, so the referee can show the product from different takes\n//  - On-camera lines: the planned take plus every other take of the same line (so a clean take can be swapped in)\n// Output: args \"b:v_start:dur;s:a_start:a_end;...\" for precise.js\nconst resp = $('Claude edit plan').first().json;\nconst textBlock = resp.content.filter(c => c.type === 'text').map(c => c.text).join('');\nconst plan = parsePlan(textBlock);\nconst segs = $('Build segment list').first().json.segments || [];\nconst vshots = JSON.parse($('Claude looks at frames').first().json.stdout).shots || [];\nlet LOOKS = { shots: {} };\ntry { LOOKS = JSON.parse($('Group camera looks').first().json.stdout); } catch (e) { /* no looks: no product pool */ }\n\n// Reads the plan; if the answer was cut off, recovers the complete \"timeline\" array\nfunction parsePlan(t) {\n  const clean = t.replace(/```json|```/g, '').trim();\n  try { return JSON.parse(clean); } catch (e) {}\n  const k = clean.indexOf('\"timeline\"');\n  const s = clean.indexOf('[', k);\n  let depth = 0, inStr = false, esc = false;\n  for (let i = s; i >= 0 && i < clean.length; i++) {\n    const ch = clean[i];\n    if (inStr) { if (esc) esc = false; else if (ch === '\\\\') esc = true; else if (ch === '\"') inStr = false; continue; }\n    if (ch === '\"') inStr = true;\n    else if (ch === '[') depth++;\n    else if (ch === ']') { depth--; if (depth === 0) return { timeline: JSON.parse(clean.slice(s, i + 1)) }; }\n  }\n  throw new Error('Could not read the edit plan.');\n}\n\nconst words = t => String(t || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\\s+/).filter(Boolean);\nconst sim = (a, b) => { const A = new Set(words(a)), B = new Set(words(b)); let n = 0; A.forEach(w => { if (B.has(w)) n++; }); return n / Math.max(1, Math.min(A.size, B.size)); };\n// Product pool windows: the SAME formula is used in Build timeline, so every pool picture has its measurement\nconst poolWindows = s => { const out = []; for (let v = s.start + 0.5; v + 3 <= s.end - 0.3; v += 5) out.push([+v.toFixed(2), +Math.min(5, s.end - 0.3 - v).toFixed(2)]); return out; };\n\nconst jobs = [];\nconst add = j => { if (!jobs.includes(j)) jobs.push(j); };\nplan.timeline.forEach(it => {\n  const dur = Math.max(0.5, +(it.a_end - it.a_start).toFixed(2));\n  if (it.video === 'sync') {\n    add(`s:${(+it.a_start).toFixed(2)}:${(+it.a_end).toFixed(2)}`);\n    const ids = it.segments || [];\n    const text = ids.map(i => (segs.find(s => s.i === i) || {}).text || '').join(' ');\n    if (text) segs.filter(s => !ids.includes(s.i) && sim(s.text, text) >= 0.8)\n      .forEach(s => add(`s:${(s.start - 0.05).toFixed(2)}:${(s.end + 0.05).toFixed(2)}`));\n  } else {\n    add(`b:${(+it.a_start).toFixed(2)}:${dur}`);   // own picture: the footage recorded with this audio\n    add(`b:${(+it.v_start).toFixed(2)}:${dur}`);\n  }\n  (it.backup_pictures || []).forEach(b => add(`b:${(+b.v_start).toFixed(2)}:${dur}`));\n});\n\n// Product pool: every window of every usable shot that shows the product in use (tags hero or product)\nlet pool = 0;\nvshots.forEach((s, k) => {\n  const L = (LOOKS.shots || {})[k];\n  const tags = (L && L.tags) || [];\n  if (!(tags.includes('hero') || tags.includes('product'))) return;\n  if (s.broll_ok === false || s.type === 'presenter_to_camera' || s.type === 'presenter_other' || s.type === 'black_or_transition') return;\n  poolWindows(s).forEach(([v, d]) => { add(`b:${v.toFixed(2)}:${d}`); pool++; });\n});\n\nreturn [{ json: { args: jobs.join(';'), count: jobs.length, broll_pictures: jobs.filter(j => j[0] === 'b').length, eye_checks: jobs.filter(j => j[0] === 's').length, product_pool_windows: pool } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        912
+      ],
+      "id": "dc1a7b47-4643-4c6b-b9b2-95d7d7d2a61b",
+      "name": "List pictures to measure"
+    },
+    {
+      "parameters": {
+        "command": "=node F:\\video-automation\\scripts\\precise.js \"{{ $json.args }}\""
+      },
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        704,
+        912
+      ],
+      "id": "d5a1b903-871a-46f1-b6d9-c9b1db583939",
+      "name": "Measure framing and eye contact"
+    },
+    {
+      "parameters": {
+        "command": "={{ $json.cmd }}"
+      },
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        1376,
+        912
+      ],
+      "id": "5f86e0af-d088-4614-b97b-42947bf33165",
+      "name": "Render final video"
+    },
+    {
+      "parameters": {
+        "command": "type F:\\video-automation\\config\\brief.json"
+      },
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        224,
+        -80
+      ],
+      "id": "d7472818-4f45-46c5-a590-6758ec90f132",
+      "name": "Read brief"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "35a5cf56-004e-4fcc-8d82-71fff285c802",
+              "leftValue": "={{ $json.status === 'error' || $runIndex >= 30 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1744,
+        208
+      ],
+      "id": "d25ad2cc-d1b7-4345-aaba-efb66ac5a251",
+      "name": "Transcript failed?"
+    },
+    {
+      "parameters": {
+        "errorMessage": "=Transcription failed or timed out. Status: {{ $json.status }} {{ $json.error || '' }}"
+      },
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1968,
+        112
+      ],
+      "id": "784ceca8-a78e-400b-ba3f-57de72ca80a5",
+      "name": "Stop and Error"
+    },
+    {
+      "parameters": {
+        "command": "type F:\\video-automation\\config\\editorial_rules.json"
+      },
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        448,
+        -80
+      ],
+      "id": "98ce31d6-30fb-475b-be1f-9cad8ee29f7b",
+      "name": "Read rules"
+    },
+    {
+      "parameters": {
+        "command": "node F:\\video-automation\\scripts\\looks.js"
+      },
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        2512,
+        720
+      ],
+      "id": "991ad4ab-49cc-4d30-bfb7-2a1af802a444",
+      "name": "Group camera looks"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Read brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload to AssemblyAI": {
+      "main": [
+        [
+          {
+            "node": "Start transcription",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract audio": {
+      "main": [
+        [
+          {
+            "node": "Upload to AssemblyAI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start transcription": {
+      "main": [
+        [
+          {
+            "node": "Wait 20 secs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 20 secs": {
+      "main": [
+        [
+          {
+            "node": "Check transcript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check transcript": {
+      "main": [
+        [
+          {
+            "node": "Transcript ready?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcript ready?": {
+      "main": [
+        [
+          {
+            "node": "Get sentences",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Transcript failed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get sentences": {
+      "main": [
+        [
+          {
+            "node": "Build segment list",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build segment list": {
+      "main": [
+        [
+          {
+            "node": "Detect camera changes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Claude request": {
+      "main": [
+        [
+          {
+            "node": "Claude edit plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude edit plan": {
+      "main": [
+        [
+          {
+            "node": "List pictures to measure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Detect camera changes": {
+      "main": [
+        [
+          {
+            "node": "Parse camera changes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse camera changes": {
+      "main": [
+        [
+          {
+            "node": "Make frame grids",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Make frame grids": {
+      "main": [
+        [
+          {
+            "node": "Claude looks at frames",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude looks at frames": {
+      "main": [
+        [
+          {
+            "node": "Group camera looks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build timeline": {
+      "main": [
+        [
+          {
+            "node": "Build final render command",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build final render command": {
+      "main": [
+        [
+          {
+            "node": "Render final video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Make review grids": {
+      "main": [
+        [
+          {
+            "node": "Fable reviews the video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List pictures to measure": {
+      "main": [
+        [
+          {
+            "node": "Measure framing and eye contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Measure framing and eye contact": {
+      "main": [
+        [
+          {
+            "node": "Build timeline",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Render final video": {
+      "main": [
+        [
+          {
+            "node": "Make review grids",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read brief": {
+      "main": [
+        [
+          {
+            "node": "Read rules",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcript failed?": {
+      "main": [
+        [
+          {
+            "node": "Stop and Error",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait 20 secs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read rules": {
+      "main": [
+        [
+          {
+            "node": "Extract audio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Group camera looks": {
+      "main": [
+        [
+          {
+            "node": "Build Claude request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "meta": {},
+  "nodeGroups": [],
+  "tags": []
+}
